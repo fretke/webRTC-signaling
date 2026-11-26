@@ -2,89 +2,159 @@
 <html>
 <head>
     <meta charset="utf-8" />
-    <title>WebRTC Simple Demo</title>
-    <style>video{width:45%;}</style>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Robot Camera</title>
+    <style>
+        body { margin: 0; background: #111; color: #ddd; font-family: system-ui, sans-serif; }
+        header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; }
+        h1 { font-size: 18px; margin: 0; }
+        #status { font-size: 14px; color: #aaa; }
+        #status.live { color: #6c6; }
+        button { margin-left: auto; }
+        video { display: block; width: 100%; max-height: calc(100vh - 50px); background: #000; }
+    </style>
 </head>
 <body>
-<h1>WebRTC Simple Demo</h1>
-<div>
-    <video id="local" autoplay playsinline muted></video>
-    <video id="remote" autoplay playsinline></video>
-</div>
-<div>
-    <button id="list">Get Peers</button>
-    <select id="peers"></select>
-    <button id="call">Call</button>
-</div>
-
+<header>
+    <h1>Robot Camera</h1>
+    <span id="status">Connecting…</span>
+    <button id="reconnect">Reconnect</button>
+</header>
+<video id="remote" autoplay playsinline muted></video>
 
 <script>
-    const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-    let myId;
-    let pc;
-    const localVideo = document.getElementById('local');
     const remoteVideo = document.getElementById('remote');
+    const statusEl = document.getElementById('status');
 
+    let ws;
+    let pc = null;
+    let robotId = null;
+    let pendingCandidates = [];   // ICE candidates that arrived before the remote description
+    let retryTimer = null;
 
-    ws.addEventListener('message', async (ev) => {
-        const msg = JSON.parse(ev.data);
-        if (msg.type === 'id') { myId = msg.id; console.log('my id', myId); }
-        if (msg.type === 'list') fillPeers(msg.clients);
-        if (msg.type === 'offer') await handleOffer(msg.from, msg.data);
-        if (msg.type === 'answer') await pc.setRemoteDescription(msg.data);
-        if (msg.type === 'ice') await pc.addIceCandidate(msg.data).catch(()=>{});
-        if (msg.type === 'peer-left') removePeer(msg.id);
-    });
-
-    async function signalIntentToConnect(remoteId) {
-        ws.send(JSON.stringify({type: "connect", to: remoteId}));
+    function setStatus(text, live = false) {
+        statusEl.textContent = text;
+        statusEl.className = live ? 'live' : '';
     }
 
-    async function createPeerConnection(remoteId) {
-        pc = new RTCPeerConnection({
-            iceServers: [
-                { urls: 'stun:stun.l.google.com:19302' }
-            ]
-        });
+    function send(payload) {
+        if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(payload));
+    }
 
-        pc.ondatachannel = (ch) => {
-            console.warn("Data channel received");
-            ch.channel.send("IT WORKS!");
-            ch.channel.onmessage = (e) => { console.log("Received message:", e.data); };
+    // --- Signaling (reconnects if the server restarts) ---
+    function connectSignaling() {
+        ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+
+        ws.onopen = () => setStatus('Looking for robot…');
+        ws.onclose = () => {
+            closePeer();
+            setStatus('Signaling server unavailable, retrying…');
+            setTimeout(connectSignaling, 2000);
+        };
+
+        ws.onmessage = async (ev) => {
+            const msg = JSON.parse(ev.data);
+            switch (msg.type) {
+                case 'id':
+                    send({ type: 'find-robot' });
+                    break;
+                case 'robot':
+                    if (msg.id) callRobot(msg.id);
+                    else setStatus('Robot offline, waiting…');
+                    break;
+                case 'offer':
+                    if (msg.from === robotId) await handleOffer(msg.data);
+                    break;
+                case 'ice':
+                    if (msg.from === robotId) await addCandidate(msg.data);
+                    break;
+                case 'peer-left':
+                    if (msg.id === robotId) {
+                        closePeer();
+                        robotId = null;
+                        setStatus('Robot offline, waiting…');
+                    }
+                    break;
+            }
+        };
+    }
+
+    // --- WebRTC ---
+    function callRobot(id) {
+        clearTimeout(retryTimer);
+        closePeer();
+        robotId = id;
+        setStatus('Connecting to robot…');
+        send({ type: 'connect', to: id });
+    }
+
+    function closePeer() {
+        if (pc) {
+            pc.onconnectionstatechange = null;
+            pc.close();
+            pc = null;
         }
-        pc.ontrack = (e) => { remoteVideo.srcObject = e.streams[0]; };
-        pc.onicecandidate = (e) => { if (e.candidate) ws.send(JSON.stringify({type:'ice', to: remoteId, data: e.candidate})); };
-        // const localStream = localVideo.srcObject || await startLocal();
-        // for (const t of localStream.getTracks()) pc.addTrack(t, localStream);
-        return pc;
+        pendingCandidates = [];
+        remoteVideo.srcObject = null;
     }
 
+    async function handleOffer(offer) {
+        closePeer();
+        pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
 
-    document.getElementById('list').onclick = () => ws.send(JSON.stringify({type:'list'}));
-    function fillPeers(list) {
-        const sel = document.getElementById('peers'); sel.innerHTML='';
-        list.forEach(id => { const o = document.createElement('option'); o.value=id; o.textContent=id; sel.appendChild(o); });
-    }
-    function removePeer(id){ const sel=document.getElementById('peers'); for(let i=0;i<sel.options.length;i++) if(sel.options[i].value===id) sel.remove(i); }
+        pc.ontrack = (e) => {
+            remoteVideo.srcObject = e.streams[0] || new MediaStream([e.track]);
+        };
+        pc.onicecandidate = (e) => {
+            if (e.candidate) send({ type: 'ice', to: robotId, data: e.candidate });
+        };
+        pc.ondatachannel = (e) => {
+            console.log('Data channel received');
+            e.channel.onopen = () => e.channel.send('IT WORKS!');
+            e.channel.onmessage = (m) => console.log('Received message:', m.data);
+        };
+        pc.onconnectionstatechange = () => {
+            const state = pc.connectionState;
+            if (state === 'connected') setStatus('Live', true);
+            else if (state === 'failed' || state === 'disconnected') {
+                setStatus('Connection lost, retrying…');
+                const id = robotId;
+                const lost = pc;
+                clearTimeout(retryTimer);
+                // "disconnected" often recovers on its own; only re-call if it hasn't.
+                retryTimer = setTimeout(() => {
+                    if (id && pc === lost && pc.connectionState !== 'connected') callRobot(id);
+                }, 3000);
+            }
+        };
 
-
-    document.getElementById('call').onclick = async () => {
-        const to = document.getElementById('peers').value; if(!to) return alert('choose peer');
-        await signalIntentToConnect(to);
-    };
-
-
-    async function handleOffer(from, offer) {
         try {
-            await createPeerConnection(from);
             await pc.setRemoteDescription(offer);
+            for (const c of pendingCandidates) await pc.addIceCandidate(c).catch(console.warn);
+            pendingCandidates = [];
             const answer = await pc.createAnswer();
             await pc.setLocalDescription(answer);
-            ws.send(JSON.stringify({type:'answer', to: from, data: answer}));
+            send({ type: 'answer', to: robotId, data: answer });
         } catch (err) {
             console.error('Error handling offer:', err);
+            setStatus('Error connecting to robot');
         }
     }
+
+    async function addCandidate(candidate) {
+        if (pc && pc.remoteDescription) {
+            await pc.addIceCandidate(candidate).catch(console.warn);
+        } else {
+            pendingCandidates.push(candidate);
+        }
+    }
+
+    document.getElementById('reconnect').onclick = () => {
+        if (robotId) callRobot(robotId);
+        else send({ type: 'find-robot' });
+    };
+
+    connectSignaling();
 </script>
 </body>
 </html>

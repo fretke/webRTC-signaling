@@ -16,6 +16,13 @@ app.use(express.static(path.join(__dirname, "public")));
 // Simple in-memory map of clients: clientId -> ws
 const clients = new Map();
 
+// Id of the connected robot (it sends { type: "register", role: "robot" }), or null.
+let robotId = null;
+
+function sendTo(ws, payload) {
+    if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(payload));
+}
+
 
 function makeId() {
     return Math.floor(Math.random() * 1e9).toString(36);
@@ -42,6 +49,21 @@ wss.on("connection", (ws) => {
 // Basic message format: { type: "offer"|"answer"|"ice"|"list"|"connect", to?:string, data: any }
         const { type, to, data } = msg;
 
+
+        if (type === "register" && msg.role === "robot") {
+            robotId = id;
+            console.log(`Robot registered: ${id}`);
+            // Tell every viewer the robot is available so pages can call it.
+            for (const [otherId, otherWs] of clients) {
+                if (otherId !== id) sendTo(otherWs, { type: "robot", id });
+            }
+            return;
+        }
+
+        if (type === "find-robot") {
+            sendTo(ws, { type: "robot", id: robotId });
+            return;
+        }
 
         if (type === "list") {
 // return list of other clients
@@ -74,6 +96,7 @@ wss.on("connection", (ws) => {
 
     ws.on("close", () => {
         clients.delete(id);
+        if (robotId === id) robotId = null;
         console.log(`Client disconnected: ${id} (total ${clients.size})`);
 // notify remaining clients (optional)
         for (const otherWs of clients.values()) {
