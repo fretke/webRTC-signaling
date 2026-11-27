@@ -15,6 +15,8 @@ export interface ConnectionSnapshot {
   status: ConnectionStatus
   stream: MediaStream | null
   pc: RTCPeerConnection | null
+  /** Data channel to the robot is open, so control commands can be sent. */
+  controlReady: boolean
 }
 
 type SignalMessage =
@@ -44,7 +46,7 @@ export class RobotConnection {
   private signalingTimer: number | undefined
   private stopped = true
 
-  private snapshot: ConnectionSnapshot = { status: 'signaling', stream: null, pc: null }
+  private snapshot: ConnectionSnapshot = { status: 'signaling', stream: null, pc: null, controlReady: false }
   private listeners = new Set<() => void>()
 
   // --- store interface (for useSyncExternalStore) ---
@@ -90,8 +92,10 @@ export class RobotConnection {
   }
 
   /** Send a message to the robot over the data channel (for future controls). */
-  sendToRobot(data: string) {
-    if (this.channel?.readyState === 'open') this.channel.send(data)
+  sendToRobot(data: string): boolean {
+    if (this.channel?.readyState !== 'open') return false
+    this.channel.send(data)
+    return true
   }
 
   // --- signaling ---
@@ -166,7 +170,9 @@ export class RobotConnection {
     }
     this.channel = null
     this.pendingCandidates = []
-    if (this.snapshot.stream || this.snapshot.pc) this.update({ stream: null, pc: null })
+    if (this.snapshot.stream || this.snapshot.pc || this.snapshot.controlReady) {
+      this.update({ stream: null, pc: null, controlReady: false })
+    }
   }
 
   private async handleOffer(offer: RTCSessionDescriptionInit) {
@@ -181,8 +187,15 @@ export class RobotConnection {
       if (e.candidate) this.send({ type: 'ice', to: this.robotId, data: e.candidate })
     }
     pc.ondatachannel = (e) => {
-      this.channel = e.channel
-      e.channel.onmessage = (m) => console.debug('robot:', m.data)
+      const ch = e.channel
+      this.channel = ch
+      const sync = () => {
+        if (this.channel === ch) this.update({ controlReady: ch.readyState === 'open' })
+      }
+      ch.onopen = sync
+      ch.onclose = sync
+      sync()
+      ch.onmessage = (m) => console.debug('robot:', m.data)
     }
     pc.onconnectionstatechange = () => {
       const state = pc.connectionState

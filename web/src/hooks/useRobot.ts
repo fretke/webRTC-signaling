@@ -9,5 +9,5 @@ export function useRobot() {
     return () => conn.stop()
   }, [conn])
   const snapshot = useSyncExternalStore(conn.subscribe, conn.getSnapshot)
-  return { ...snapshot, reconnect: () => conn.reconnect(), sendToRobot: (d: string) => conn.sendToRobot(d) }
+  return { ...snapshot, conn }
 }
