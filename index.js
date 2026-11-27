@@ -9,8 +9,15 @@ const server = http.createServer(app);
 const wss = new WebSocket.Server({ server });
 
 
-// Serve demo client from ./public (created below in comment)
-app.use(express.static(path.join(__dirname, "public")));
+// Serve the viewer UI: the Vite build of ./web (run `npm run build` first).
+const WEB_DIST = path.join(__dirname, "web", "dist");
+app.use(express.static(WEB_DIST, {
+    // Hashed asset files never change; index.html must always be revalidated.
+    setHeaders: (res, file) => {
+        if (file.includes(`${path.sep}assets${path.sep}`)) res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+        else res.setHeader("Cache-Control", "no-cache");
+    },
+}));
 
 
 // Simple in-memory map of clients: clientId -> ws
