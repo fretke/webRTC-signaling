@@ -1,4 +1,4 @@
-import type { ConnectionStatus } from '../lib/robotConnection'
+import type { ConnectionStatus } from '../lib/cameraStream'
 import type { Quality } from '../hooks/useStats'
 import { STATUS_TEXT, toneOf } from '../lib/status'
 

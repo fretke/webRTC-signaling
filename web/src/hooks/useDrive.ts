@@ -1,15 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 /**
- * Drive commands to the robot over the data channel.
- *
- * Protocol (JSON text messages):
- *   { "type": "drive", "x": -1..1, "y": -1..1 }  x = turn (right +), y = forward (+),
- *                                                 already scaled by the speed limit
- *   { "type": "stop" }
+ * Drive commands to the robot (hub protocol commands, see docs/PROTOCOL.md):
+ *   drive  vector2 {x, y} in -1..1: x = turn (right +), y = forward (+),
+ *          already scaled by the speed limit
+ *   stop   action
  *
  * While any input is non-zero, "drive" is re-sent every SEND_MS so the robot can
- * use a dead-man timeout (stop if nothing arrives for ~500 ms). On release one
+ * use its dead-man timeout (stop if nothing arrives for ~500 ms). On release one
  * zero command is sent. After STOP, inputs are ignored until all are released,
  * so a held key or stick can't immediately drive off again.
  */
@@ -40,7 +38,13 @@ function readSpeed() {
   }
 }
 
-export function useDrive(send: (msg: string) => boolean, ready: boolean, onStop?: () => void) {
+/** Where drive commands go; RobotConnection implements it. */
+export interface DriveLink {
+  sendDrive(x: number, y: number): boolean
+  sendStop(): boolean
+}
+
+export function useDrive(link: DriveLink, ready: boolean, onStop?: () => void) {
   const inputs = useRef<Record<Source, Vec>>({ joystick: ZERO, keyboard: ZERO, gamepad: ZERO })
   const latched = useRef(false) // set by STOP until every input is released
   const lastSent = useRef<Vec>(ZERO)
@@ -74,12 +78,12 @@ export function useDrive(send: (msg: string) => boolean, ready: boolean, onStop?
       const v = ready ? current() : ZERO
       const prev = lastSent.current
       if (ready && (!isZero(v) || !isZero(prev) || force)) {
-        send(JSON.stringify({ type: 'drive', x: v.x, y: v.y }))
+        link.sendDrive(v.x, v.y)
       }
       lastSent.current = v
       setCommand((c) => (c.x === v.x && c.y === v.y ? c : v))
     },
-    [current, ready, send],
+    [current, ready, link],
   )
 
   const setInput = useCallback(
@@ -98,10 +102,10 @@ export function useDrive(send: (msg: string) => boolean, ready: boolean, onStop?
     inputs.current = { joystick: ZERO, keyboard: ZERO, gamepad: ZERO }
     lastSent.current = ZERO
     setCommand(ZERO)
-    send(JSON.stringify({ type: 'stop' }))
+    link.sendStop()
     navigator.vibrate?.(60)
     onStop?.()
-  }, [send, onStop])
+  }, [link, onStop])
 
   // Keep-alive while moving (dead-man) — re-send at a fixed rate.
   useEffect(() => {
