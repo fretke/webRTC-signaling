@@ -18,8 +18,8 @@ Devices **describe** themselves (a JSON descriptor of typed capabilities); they 
 The dashboard renders generic controls per capability type, or a custom view per device `model`.
 Video goes peer-to-peer over WebRTC; the hub only relays signaling.
 
-Status (2026-11-29): protocol v1 implemented end to end. The robot's motor output is still a
-stub (it logs). This work lives on branch `freature/swarm` until merged into `main`.
+Status (2026-11-29): protocol v1 implemented end to end and merged into `main`. The robot's
+motor output is still a stub (it logs).
 
 ## Protocol: the source of truth
 
