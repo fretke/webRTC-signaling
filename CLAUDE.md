@@ -12,7 +12,8 @@ hub and declare what they can do. A web dashboard lists every controller and con
 |---|---|---|
 | **fretke/webRTC-signaling** (this) | The hub (Node + TypeScript) and the web UI (React) | Pi 5 `fretkedev`, port 3000 |
 | **fretke/robot** (private) | Camera rover, the first device: C++17, WebRTC video, drive commands | Same Pi 5 |
-| future ESP32 repo(s) | More devices, e.g. a curtain servo | ESP32 boards on the same LAN |
+| **hub-device** (local `../hub-device`) | Shared ESP8266/ESP32 library implementing the device side of this protocol | Linked into each board's firmware |
+| ESP8266/ESP32 device projects, e.g. `../wemos d1mini` | Boards built on hub-device (the D1 mini: fake temperature, 0–360° servo) | Boards on the same LAN |
 
 Devices **describe** themselves (a JSON descriptor of typed capabilities); they never ship UI.
 The dashboard renders generic controls per capability type, or a custom view per device `model`.
@@ -62,6 +63,8 @@ per **text** frame, at most **16 KiB** per frame.
 
 Tokens: the hub currently accepts every device (no `HUB_DEVICE_TOKEN` set). Send a `token` anyway,
 so turning auth on later needs no firmware change.
+
+For Arduino-framework boards (ESP8266/ESP32), use the **hub-device** library (`../hub-device`) instead of reimplementing the rules below; update it whenever the protocol changes.
 
 Try a device without hardware: `tools/fake-devices.ts` is a complete, minimal device
 implementation (a curtain and a weather station) in about 60 lines.
