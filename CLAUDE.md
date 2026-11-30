@@ -61,8 +61,11 @@ per **text** frame, at most **16 KiB** per frame.
    (bad token), 4002 (protocol version), 4003 (bad descriptor) or 4009 (replaced by a newer
    connection).
 
-Tokens: the hub currently accepts every device (no `HUB_DEVICE_TOKEN` set). Send a `token` anyway,
-so turning auth on later needs no firmware change.
+Tokens are **on** (since 2026-11-30): the Pi's hub reads `/etc/device-hub/devices.json`
+(`{"device-id": "token"}`, root:fretke 640) via `HUB_DEVICE_TOKENS_FILE`. A new device needs an
+entry there (`openssl rand -hex 24`) and a hub restart; a missing or wrong token closes with 4001,
+and the device must not reconnect until reflashed. The robot's token is `HUB_TOKEN` in
+`/etc/default/robot`; `npm run fake-devices` needs `HUB_DEVICE_TOKENS_FILE` set to the same file.
 
 For Arduino-framework boards (ESP8266/ESP32), use the **hub-device** library (`../hub-device`) instead of reimplementing the rules below; update it whenever the protocol changes.
 
@@ -106,6 +109,12 @@ cd web && npx tsc -b && npx eslint src   # UI typecheck + lint
 Deploy on the Pi: `npm run build`, then `sudo systemctl restart robot-signaling`. The unit runs
 `node dist/src/index.js`; its unit file lives in the robot repo (`systemd/`). Logs:
 `journalctl -u robot-signaling`.
+
+Remote access is **Tailscale only** (private, just the owner's devices): `tailscale serve` proxies
+`https://<pi>.<tailnet>.ts.net` to `127.0.0.1:3000`. No router port forwards, no public exposure.
+Devices stay on the LAN with plain `ws://` and tokens. `/ws/client` refuses browser upgrades whose
+`Origin` is not the hub itself (Host or X-Forwarded-Host) or listed in `HUB_ALLOWED_ORIGINS`
+(set in `/etc/default/device-hub`); a new dashboard origin needs an entry there.
 
 ## Conventions and gotchas
 

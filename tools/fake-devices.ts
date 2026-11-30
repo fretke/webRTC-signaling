@@ -3,14 +3,21 @@
 //
 //   npm run build:server && npm run fake-devices          (hub on ws://127.0.0.1:3000)
 //   HUB_URL=ws://fretkedev.local:3000/ws/device npm run fake-devices
+//   HUB_DEVICE_TOKENS_FILE=/etc/device-hub/devices.json npm run fake-devices   (hub with tokens;
+//   or HUB_TOKEN=... for a shared token). The ids are curtain-livingroom and weather-balcony.
 //
 // They disappear from the dashboard (shown as offline) when this process stops, and are
 // forgotten when the hub restarts.
 
+import fs from "fs";
 import WebSocket from "ws";
 import type { DeviceDescriptor, StateValues } from "../shared/protocol";
 
 const HUB_URL = process.env.HUB_URL ?? "ws://127.0.0.1:3000/ws/device";
+const TOKENS: Record<string, string> = process.env.HUB_DEVICE_TOKENS_FILE
+  ? JSON.parse(fs.readFileSync(process.env.HUB_DEVICE_TOKENS_FILE, "utf8"))
+  : {};
+const tokenFor = (id: string) => TOKENS[id] ?? process.env.HUB_TOKEN;
 
 interface Command { id?: string; cap: string; value?: unknown }
 interface Ctx {
@@ -23,7 +30,7 @@ function device(descriptor: DeviceDescriptor, initial: StateValues, onCommand: (
   const ws = new WebSocket(HUB_URL);
   let seq = 0; const state: StateValues = { ...initial };
   const sendState = (values: StateValues, full = false) => { Object.assign(state, values); ws.send(JSON.stringify({ type: 'state', seq: ++seq, full, values: full ? state : values })); };
-  ws.on('open', () => ws.send(JSON.stringify({ type: 'hello', proto: 1, boot: 'sim-' + descriptor.id, device: descriptor })));
+  ws.on('open', () => ws.send(JSON.stringify({ type: 'hello', proto: 1, token: tokenFor(descriptor.id), boot: 'sim-' + descriptor.id, device: descriptor })));
   ws.on('message', (d) => {
     const m = JSON.parse(d.toString());
     if (m.type === 'welcome') sendState({}, true);

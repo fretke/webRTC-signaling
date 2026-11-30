@@ -421,7 +421,11 @@ themselves.
   `HUB_DEVICE_TOKEN` (one shared token while prototyping). With neither set,
   the hub accepts every device and logs a warning. A mismatch closes the socket with 4001. Over plain `ws://` the
   token is visible on the LAN, which is acceptable for v1, which is LAN-only.
-- **Clients**: none in v1, LAN only.
+- **Clients**: no login in v1; reach the hub only over the LAN or a private
+  network (e.g. Tailscale). Browser upgrades to `/ws/client` must carry an
+  `Origin` that is the hub's own (its Host, or X-Forwarded-Host behind a
+  proxy) or explicitly allowed (`HUB_ALLOWED_ORIGINS`); otherwise the hub
+  answers 403. This blocks cross-site WebSocket hijacking.
 - **Before exposing the hub to the internet** (v2): TLS (`wss://`) for
   everyone, user login with a session cookie checked at the WebSocket upgrade,
   and per-device tokens only.

@@ -1,7 +1,11 @@
 import { createHubServer } from "./hub/server";
 import { loadAuthorizer } from "./hub/auth";
 
-const { server, close } = createHubServer({ authorize: loadAuthorizer(process.env) });
+const { server, close } = createHubServer({
+    authorize: loadAuthorizer(process.env),
+    // Comma-separated extra origins for the client WebSocket; the hub's own origin is always allowed.
+    allowedOrigins: (process.env.HUB_ALLOWED_ORIGINS ?? "").split(",").filter(Boolean),
+});
 
 const PORT = Number(process.env.PORT ?? 3000);
 server.listen(PORT, () => {

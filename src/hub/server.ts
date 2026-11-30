@@ -9,6 +9,14 @@ const MAX_FRAME = 16 * 1024; // docs/PROTOCOL.md §2
 // Compiled to dist/src/hub/server.js, so the repo root is three levels up.
 const REPO_ROOT = path.resolve(__dirname, "../../..");
 
+export interface HubServerOptions extends HubOptions {
+    /**
+     * Extra browser origins allowed on /ws/client, e.g. "https://hub.example.ts.net".
+     * The page's own origin (Host or X-Forwarded-Host) is always allowed.
+     */
+    allowedOrigins?: string[];
+}
+
 export interface HubServer {
     app: express.Express;
     server: http.Server;
@@ -20,11 +28,13 @@ export interface HubServer {
  * Builds the HTTP server: the viewer UI, a small JSON API, and two WebSocket endpoints:
  *   /ws/device  hub protocol for devices
  *   /ws/client  hub protocol for clients
- * WebSocket upgrades on any other path get a 404.
+ * WebSocket upgrades on any other path get a 404, and /ws/client upgrades from another site's
+ * page get a 403 (see originAllowed).
  * Call listen() on the returned server.
  */
-export function createHubServer(opts: HubOptions = {}): HubServer {
+export function createHubServer(opts: HubServerOptions = {}): HubServer {
     const hub = new Hub(opts);
+    const allowedOrigins = new Set((opts.allowedOrigins ?? []).map((o) => o.trim().replace(/\/+$/, "")).filter(Boolean));
     const app = express();
 
     app.get("/api/devices", (_req, res) => {
@@ -60,6 +70,11 @@ export function createHubServer(opts: HubOptions = {}): HubServer {
             socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
             return;
         }
+        if (wss === clientWss && !originAllowed(req, allowedOrigins)) {
+            (opts.logger ?? console).warn(`[hub] refused client from origin ${req.headers.origin}`);
+            socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+            return;
+        }
         wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
     });
 
@@ -73,4 +88,33 @@ export function createHubServer(opts: HubOptions = {}): HubServer {
     });
 
     return { app, server, hub, close };
+}
+
+/**
+ * Stops other websites from opening /ws/client through the viewer's browser (cross-site
+ * WebSocket hijacking): browsers always send Origin on a WebSocket upgrade, and it must name
+ * this hub, as the request's Host or, behind a reverse proxy such as `tailscale serve`, its
+ * X-Forwarded-Host, or be listed in `allowed`. A page can set neither header itself.
+ * Requests without Origin (devices, tools, tests) are not from a browser and pass.
+ */
+function originAllowed(req: http.IncomingMessage, allowed: Set<string>): boolean {
+    const origin = req.headers.origin;
+    if (origin === undefined) return true;
+    let url: URL;
+    try {
+        url = new URL(origin);
+    } catch {
+        return false;
+    }
+    if (allowed.has(url.origin)) return true;
+    const defaultPort = url.protocol === "https:" ? ":443" : url.protocol === "http:" ? ":80" : "";
+    const normalize = (host: string) => {
+        const h = host.trim().toLowerCase();
+        return defaultPort && h.endsWith(defaultPort) ? h.slice(0, -defaultPort.length) : h;
+    };
+    const forwarded = req.headers["x-forwarded-host"];
+    const hosts = [req.headers.host, ...(Array.isArray(forwarded) ? forwarded : [forwarded])]
+        .flatMap((h) => (h ? h.split(",") : []))
+        .map(normalize);
+    return hosts.includes(url.host.toLowerCase());
 }

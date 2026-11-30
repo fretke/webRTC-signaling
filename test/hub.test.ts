@@ -4,8 +4,7 @@
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import WebSocket from "ws";
-import { createHubServer, type HubServer } from "../src/hub/server";
-import type { HubOptions } from "../src/hub/Hub";
+import { createHubServer, type HubServer, type HubServerOptions } from "../src/hub/server";
 import type { ClientWelcomeMessage, DeviceDescriptor, DeviceView, DeviceWelcomeMessage, StateValues } from "../shared/protocol";
 
 const quiet = { log() {}, warn() {} };
@@ -48,7 +47,7 @@ interface Peer {
 
 let ctx: HubServer & { base: string };
 
-async function start(opts: HubOptions = {}) {
+async function start(opts: HubServerOptions = {}) {
     const hub = createHubServer({ logger: quiet, helloTimeoutMs: 200, authorize: (_id, token) => token !== "bad", ...opts });
     await new Promise<void>((resolve) => hub.server.listen(0, "127.0.0.1", resolve));
     const { port } = hub.server.address() as { port: number };
@@ -412,4 +411,28 @@ test("websocket upgrades on unknown paths are refused", async () => {
     for (const path of ["/", "/ws", "/ws/other"]) {
         await assert.rejects(open(path), /404/, path);
     }
+});
+
+test("client upgrades from another site's page are refused", async () => {
+    const own = ctx.base.replace("ws://", "http://");
+    const host = new URL(own).host;
+
+    // No Origin (non-browser) and the hub's own origin pass.
+    (await open("/ws/client")).ws.close();
+    (await open("/ws/client", { origin: own })).ws.close();
+    // Behind a reverse proxy (tailscale serve): Origin matches X-Forwarded-Host.
+    (await open("/ws/client", { origin: "https://pi.tail1234.ts.net", headers: { "X-Forwarded-Host": "pi.tail1234.ts.net" } })).ws.close();
+
+    for (const origin of ["https://evil.example", `https://${host}.evil.example`, "null"]) {
+        await assert.rejects(open("/ws/client", { origin }), /403/, origin);
+    }
+
+    // Devices are not browser clients; their auth is the token.
+    const d = await open("/ws/device", { origin: "https://evil.example" });
+    d.ws.close();
+
+    await ctx.close();
+    await start({ allowedOrigins: ["https://dashboard.example/"] });
+    (await open("/ws/client", { origin: "https://dashboard.example" })).ws.close();
+    await assert.rejects(open("/ws/client", { origin: "https://other.example" }), /403/);
 });
