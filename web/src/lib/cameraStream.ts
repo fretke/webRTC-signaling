@@ -3,7 +3,7 @@
 // exposes the device's "control" data channel for low-latency commands (§7.3).
 // Framework-free; works as an external store for useSyncExternalStore.
 
-import type { ClientCommandMessage, SignalData } from '../../../shared/protocol'
+import type { ClientCommandMessage, CommandValue, SignalData } from '../../../shared/protocol'
 import type { HubClient } from './hub'
 
 export type ConnectionStatus =
@@ -188,6 +188,11 @@ export class CameraStream {
     const viaChannel = this.sendOnChannel({ cap: 'stop' })
     const viaHub = this.hub.sendCommand({ device_id: this.deviceId, cap: 'stop' })
     return viaChannel || viaHub
+  }
+
+  /** Fire-and-forget value for any capability (e.g. a range), over the fastest path. */
+  sendValue(cap: string, value: CommandValue): boolean {
+    return this.sendCommand({ cap, value })
   }
 
   // Prefers the stream's low-latency control channel; falls back to the hub (§7.3).

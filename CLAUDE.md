@@ -11,7 +11,7 @@ hub and declare what they can do. A web dashboard lists every controller and con
 | Repo | What | Where it runs |
 |---|---|---|
 | **fretke/webRTC-signaling** (this) | The hub (Node + TypeScript) and the web UI (React) | Pi 5 `fretkedev`, port 3000 |
-| **fretke/robot** (private) | Camera rover, the first device: C++17, WebRTC video, drive commands | Same Pi 5 |
+| **fretke/robot** (private) | Camera on a pan servo for now (`camera_pan`), a rover later: C++17, WebRTC video; drive is coded but not advertised until motors exist | Same Pi 5 |
 | **hub-device** (local `../hub-device`) | Shared ESP8266/ESP32 library implementing the device side of this protocol | Linked into each board's firmware |
 | ESP8266/ESP32 device projects, e.g. `../wemos d1mini` | Boards built on hub-device (the D1 mini: fake temperature, 0–360° servo) | Boards on the same LAN |
 
@@ -90,6 +90,11 @@ web/                    Vite + React 19 + TS UI, plain CSS (no UI library)
   src/views/              Dashboard (cards), DeviceScreen (picks the view), RobotView (custom), GenericView
   src/components/         DeviceCard, Widgets (one per capability type), DeviceDetails, Joystick, …
 ```
+
+RobotView (custom view for `fretke.rover`) shows only what the device declares: joystick, STOP and
+speed (and WASD/Space/gamepad input) only with a `drive` vector2; a camera pan slider only with a
+writable `camera_pan` range (`hooks/usePan.ts`): values go over the stream's control channel (hub fallback),
+throttled to 80 ms while dragging; keys Q/E pan ±10°, R re-centers.
 
 Routes: `#/` is the dashboard; `#/device/<id>` is one device full screen. Custom views are
 registered by `model` in `web/src/views/DeviceScreen.tsx`.

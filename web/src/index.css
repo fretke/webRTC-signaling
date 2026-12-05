@@ -441,6 +441,12 @@ button {
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
 }
 
+.controls__hint--keys {
+  white-space: normal;
+  text-align: center;
+  max-width: calc(var(--bar) - 24px);
+}
+
 @media (pointer: coarse) {
   .controls__hint--keys { display: none; }
 }
@@ -534,6 +540,43 @@ button {
   cursor: pointer;
 }
 
+/* camera pan slider (same look as the speed slider, plus a re-center button) */
+.pan {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: min(170px, 92%);
+  font-size: 12px;
+  color: var(--fg-dim);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+.pan b { color: var(--fg); font-variant-numeric: tabular-nums; }
+.pan__row { display: flex; align-items: center; gap: 8px; width: 100%; }
+.pan__row input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.pan__center {
+  flex: none;
+  min-width: 36px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.pan__center:disabled { opacity: 0.4; cursor: default; }
+
 /* ---------- portrait: video on top, controls below ---------- */
 
 @media (orientation: portrait) {
@@ -572,6 +615,11 @@ button {
     width: auto;
   }
   .toasts { top: calc(70px + var(--safe-t)); }
+  /* Camera only (no drive): the pan slider gets the whole width. */
+  .controls--camera-only .controls__side { width: 100%; }
+  .controls--camera-only .pan { width: min(360px, 88%); font-size: 13px; }
+  .controls--camera-only .pan__row input { height: 36px; }
+  .controls--camera-only .pan__center { height: 36px; min-width: 48px; border-radius: 18px; }
 }
 
 /* ---------- small screens ---------- */

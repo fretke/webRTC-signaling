@@ -44,7 +44,8 @@ export interface DriveLink {
   sendStop(): boolean
 }
 
-export function useDrive(link: DriveLink, ready: boolean, onStop?: () => void) {
+/** `enabled: false` (a device without a drive capability) turns off keyboard and gamepad input. */
+export function useDrive(link: DriveLink, ready: boolean, onStop?: () => void, enabled = true) {
   const inputs = useRef<Record<Source, Vec>>({ joystick: ZERO, keyboard: ZERO, gamepad: ZERO })
   const latched = useRef(false) // set by STOP until every input is released
   const lastSent = useRef<Vec>(ZERO)
@@ -126,6 +127,7 @@ export function useDrive(link: DriveLink, ready: boolean, onStop?: () => void) {
 
   // Keyboard: WASD / arrows to drive, Space or Escape to stop.
   useEffect(() => {
+    if (!enabled) return
     const keys = new Set<string>()
     const map: Record<string, keyof typeof dirs> = {
       KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down',
@@ -167,11 +169,12 @@ export function useDrive(link: DriveLink, ready: boolean, onStop?: () => void) {
       window.removeEventListener('keyup', up)
       window.removeEventListener('blur', clear)
     }
-  }, [setInput, stop])
+  }, [setInput, stop, enabled])
 
   // Gamepad: left stick drives, B / Circle (button 1) stops.
   const [gamepad, setGamepad] = useState(false)
   useEffect(() => {
+    if (!enabled) return
     let raf = 0
     let stopWasDown = false
     const loop = () => {
@@ -198,7 +201,7 @@ export function useDrive(link: DriveLink, ready: boolean, onStop?: () => void) {
       window.removeEventListener('gamepadconnected', onConnect)
       cancelAnimationFrame(raf)
     }
-  }, [setInput, stop])
+  }, [setInput, stop, enabled])
 
   const setJoystick = useCallback((v: Vec) => setInput('joystick', v), [setInput])
 

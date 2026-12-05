@@ -8,6 +8,7 @@ import { useWakeLock } from '../hooks/useWakeLock'
 import { useFullscreen } from '../hooks/useFullscreen'
 import { useIdle } from '../hooks/useIdle'
 import { useDrive } from '../hooks/useDrive'
+import { usePan } from '../hooks/usePan'
 import { useToasts } from '../hooks/useToasts'
 import { useLastFrame } from '../hooks/useLastFrame'
 import { StatusPill } from '../components/StatusPill'
@@ -39,7 +40,16 @@ function readShowStats() {
   }
 }
 
-/** Custom full-screen view for `fretke.rover` devices: camera, joystick, stop, speed. */
+function formatPan(deg: number, unit: string) {
+  if (deg === 0) return `0${unit}`
+  return `${Math.abs(deg)}${unit} ${deg < 0 ? 'left' : 'right'}`
+}
+
+/**
+ * Custom full-screen view for `fretke.rover` devices: camera, plus whatever controls the device
+ * declares: joystick, stop and speed only with a `drive` capability, the pan slider only with
+ * `camera_pan`.
+ */
 export function RobotView({ view }: { view: DeviceView }) {
   const cameraCap = view.device.capabilities.find((c) => c.type === 'video')?.id ?? 'camera'
   const { status, stream, pc, controlReady, conn } = useCameraStream(view.device.id, cameraCap)
@@ -61,7 +71,9 @@ export function RobotView({ view }: { view: DeviceView }) {
   useWakeLock(live)
 
   const onStop = useCallback(() => push('Stopped', 'bad'), [push])
-  const drive = useDrive(conn, controlReady, onStop)
+  const canDrive = view.device.capabilities.some((c) => c.id === 'drive' && c.type === 'vector2')
+  const drive = useDrive(conn, controlReady && canDrive, onStop, canDrive)
+  const pan = usePan(view, conn, controlReady)
 
   // --- video element wiring ---
   useEffect(() => {
@@ -220,31 +232,77 @@ export function RobotView({ view }: { view: DeviceView }) {
         </aside>
       )}
 
-      <section className={`controls ${controlReady ? '' : 'controls--disabled'}`} aria-label="Drive controls">
-        <div className="controls__side controls__side--left">
-          <Joystick onChange={drive.setJoystick} disabled={!controlReady} />
-          <p className="controls__hint">{moving ? `${Math.round(drive.command.y * 100)}% · turn ${Math.round(drive.command.x * 100)}%` : 'Drag to drive'}</p>
-        </div>
-        <div className="controls__side controls__side--right">
-          <button className="stop-btn" onClick={drive.stop} disabled={!controlReady} aria-label="Emergency stop">
-            STOP
-          </button>
-          <label className="speed">
-            <span className="speed__label">
-              Max speed <b>{Math.round(drive.speed * 100)}%</b>
-            </span>
-            <input
-              type="range"
-              min={0.2}
-              max={1}
-              step={0.1}
-              value={drive.speed}
-              onChange={(e) => drive.setSpeed(Number(e.target.value))}
-            />
-          </label>
-          <p className="controls__hint controls__hint--keys">WASD · Space = stop</p>
-        </div>
-      </section>
+      {(canDrive || pan.available) && (
+        <section
+          className={`controls ${canDrive ? '' : 'controls--camera-only'} ${controlReady ? '' : 'controls--disabled'}`}
+          aria-label="Controls"
+        >
+          {canDrive && (
+            <div className="controls__side controls__side--left">
+              <Joystick onChange={drive.setJoystick} disabled={!controlReady} />
+              <p className="controls__hint">
+                {moving ? `${Math.round(drive.command.y * 100)}% · turn ${Math.round(drive.command.x * 100)}%` : 'Drag to drive'}
+              </p>
+            </div>
+          )}
+          <div className="controls__side controls__side--right">
+            {canDrive && (
+              <>
+                <button className="stop-btn" onClick={drive.stop} disabled={!controlReady} aria-label="Emergency stop">
+                  STOP
+                </button>
+                <label className="speed">
+                  <span className="speed__label">
+                    Max speed <b>{Math.round(drive.speed * 100)}%</b>
+                  </span>
+                  <input
+                    type="range"
+                    min={0.2}
+                    max={1}
+                    step={0.1}
+                    value={drive.speed}
+                    onChange={(e) => drive.setSpeed(Number(e.target.value))}
+                  />
+                </label>
+              </>
+            )}
+            {pan.available && (
+              <div className="pan">
+                <span className="speed__label">
+                  Camera pan <b>{formatPan(pan.angle, pan.unit)}</b>
+                </span>
+                <div className="pan__row">
+                  <input
+                    type="range"
+                    min={pan.min}
+                    max={pan.max}
+                    step={pan.step}
+                    value={pan.angle}
+                    disabled={!controlReady}
+                    aria-label="Camera pan"
+                    onChange={(e) => pan.setAngle(Number(e.target.value))}
+                    onDoubleClick={() => pan.setAngle(0)}
+                    // Give the keyboard back to the view (key shortcuts are ignored while an input has focus).
+                    onPointerUp={(e) => e.currentTarget.blur()}
+                  />
+                  <button
+                    className="pan__center"
+                    onClick={() => pan.setAngle(0)}
+                    disabled={!controlReady || pan.angle === 0}
+                    aria-label="Center camera"
+                    title="Center camera (R)"
+                  >
+                    0°
+                  </button>
+                </div>
+              </div>
+            )}
+            <p className="controls__hint controls__hint--keys">
+              {[canDrive && 'WASD · Space = stop', pan.available && 'Q/E = pan · R = center'].filter(Boolean).join(' · ')}
+            </p>
+          </div>
+        </section>
+      )}
     </div>
   )
 }
