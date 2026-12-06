@@ -12,6 +12,7 @@ export type Json = Record<string, unknown>;
 export const isObject = (v: unknown): v is Json => v !== null && typeof v === "object" && !Array.isArray(v);
 export const isNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const isPositive = (v: unknown): v is number => isNumber(v) && v > 0;
+export const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const isVector2 = (v: unknown): v is Vector2 => isObject(v) && isNumber(v.x) && isNumber(v.y);
 
 function optionalString(obj: Json, field: string): string | null {
@@ -88,6 +89,7 @@ export function isWritable(c: Capability): boolean {
         case "toggle":
         case "range":
         case "enum":
+        case "color":
             return c.writable !== false;
         default:
             return false;
@@ -112,6 +114,8 @@ export function validateCommandValue(c: Capability, v: unknown): string | null {
             return c.options.some((o) => o.value === v)
                 ? null
                 : `value must be one of ${c.options.map((o) => o.value).join(", ")}`;
+        case "color":
+            return typeof v === "string" && COLOR_RE.test(v) ? null : 'value must be a "#rrggbb" color';
         case "vector2":
             if (!isVector2(v)) return "value must be {x, y}";
             return Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1 ? null : "x and y must be -1..1";

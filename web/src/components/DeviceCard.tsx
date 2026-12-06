@@ -41,7 +41,10 @@ export function DeviceCard({ view, now }: { view: DeviceView; now: number }) {
           {values.map(({ cap, text }) => (
             <div key={cap.id} className="reading">
               <dt>{capLabel(cap)}</dt>
-              <dd>{text}</dd>
+              <dd>
+                {cap.type === 'color' && <span className="swatch" style={{ background: text }} />}
+                {text}
+              </dd>
             </div>
           ))}
         </dl>

@@ -17,6 +17,7 @@ const CURTAIN: DeviceDescriptor = {
         { id: "position", type: "range", min: 0, max: 100, unit: "%", timeout_ms: 150 },
         { id: "preset", type: "enum", options: [{ value: "open" }, { value: "closed" }] },
         { id: "light", type: "toggle" },
+        { id: "tint", type: "color" },
         { id: "stop", type: "action" },
         { id: "moving", type: "sensor", value_type: "bool" },
         { id: "battery_level", type: "range", min: 0, max: 100, writable: false },
@@ -250,6 +251,19 @@ test("command round trip maps ids and carries from and seq", async () => {
     assert.equal(nack.error.code, "busy");
 });
 
+test("color commands take #rrggbb in either case", async () => {
+    const c = await client();
+    const d = await device(CURTAIN);
+    for (const [i, value] of ["#ff8800", "#00AAff"].entries()) {
+        c.send({ type: "command", id: `c${i}`, device_id: "curtain", cap: "tint", value });
+        const cmd = await d.next("command");
+        assert.equal(cmd.cap, "tint");
+        assert.equal(cmd.value, value);
+        d.send({ type: "ack", id: cmd.id, ok: true });
+        assert.equal((await c.next((m) => m.type === "ack" && m.id === `c${i}`)).ok, true);
+    }
+});
+
 test("invalid commands are rejected by the hub", async () => {
     const c = await client();
     const d = await device(CURTAIN);
@@ -266,6 +280,9 @@ test("invalid commands are rejected by the hub", async () => {
         [{ device_id: "curtain", cap: "preset", value: "half" }, "invalid_value"],
         [{ device_id: "curtain", cap: "light", value: 1 }, "invalid_value"],
         [{ device_id: "curtain", cap: "stop", value: 1 }, "invalid_value"],
+        [{ device_id: "curtain", cap: "tint", value: "red" }, "invalid_value"],
+        [{ device_id: "curtain", cap: "tint", value: "#12345" }, "invalid_value"],
+        [{ device_id: "curtain", cap: "tint", value: 0xff0000 }, "invalid_value"],
     ];
     for (const [i, [cmd, code]] of cases.entries()) {
         c.send({ type: "command", id: `x${i}`, ...cmd });

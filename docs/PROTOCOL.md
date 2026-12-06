@@ -134,6 +134,7 @@ Every capability has these fields:
 | `toggle` | `bool` | true | none | Switch |
 | `range` | `number` | true | `min`✔, `max`✔, `step`, `unit` | Slider + number |
 | `enum` | `string` | true | `options`✔: `[{ "value", "label"? }]` | Segmented control / select |
+| `color` | `string` `"#rrggbb"` | true | none | Color picker |
 | `vector2` | `{ "x", "y" }`, each in −1…1 | true (always) | `rate_ms` (default 100), `deadman_ms`✔ | Joystick |
 | `sensor` | `number` / `bool` / `string` | false (always) | `value_type`✔, `unit`, `precision` | Read-only value |
 | `video` | none | n/a | `transport`: `"webrtc"` (v1; `"rtp"` / `"rtsp"` reserved, §7.4), `control_channel`: bool | Video player |
@@ -144,6 +145,8 @@ Notes per type:
   `stop`, `home`, `snapshot`.
 - **range / toggle / enum** with `writable: false` are read-only displays that
   still get a fitting widget, e.g. battery as a range bar.
+- **color**: an sRGB color as `"#rrggbb"` hex. The hub accepts either case; devices report it
+  lowercase. Brightness is not part of the color: use a separate `range` for it.
 - **vector2**: continuous control. Clients resend the current value every
   `rate_ms` while the input is held, and send exactly one `{x:0, y:0}` on
   release. These commands carry **no `id`** (fire-and-forget, never acked; see
