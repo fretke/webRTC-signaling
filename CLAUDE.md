@@ -13,7 +13,7 @@ hub and declare what they can do. A web dashboard lists every controller and con
 | **fretke/webRTC-signaling** (this) | The hub (Node + TypeScript) and the web UI (React) | Pi 5 `fretkedev`, port 3000 |
 | **fretke/robot** (private) | Camera on a pan servo for now (`camera_pan`), a rover later: C++17, WebRTC video; drive is coded but not advertised until motors exist | Same Pi 5 |
 | **hub-device** (local `../hub-device`) | Shared ESP8266/ESP32 library implementing the device side of this protocol | Linked into each board's firmware |
-| ESP8266/ESP32 device projects, e.g. `../wemos d1mini`, `../led-strip` | Boards built on hub-device (the D1 mini: fake temperature, 0–360° servo; led-strip: 28 WS2812B LEDs with color and effects) | Boards on the same LAN |
+| ESP8266/ESP32 device projects, e.g. `../wemos d1mini`, `../led-strip` | Boards built on hub-device (the D1 mini: fake temperature, 0–360° servo; led-strip: 29 WS2812B LEDs with color and effects) | Boards on the same LAN |
 
 Devices **describe** themselves (a JSON descriptor of typed capabilities); they never ship UI.
 The dashboard renders generic controls per capability type, or a custom view per device `model`.
