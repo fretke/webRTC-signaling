@@ -916,16 +916,51 @@ code {
 
 .range { width: 100%; accent-color: var(--accent); height: 28px; }
 
+.swatch {
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  margin-right: 6px;
+  border-radius: 50%;
+  vertical-align: -0.05em;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+.swatch--big { width: 40px; height: 40px; margin: 0; border-radius: 10px; }
+.color-pick { display: flex; align-items: center; gap: 12px; font-size: 17px; font-weight: 650; }
+.color-pick__input {
+  width: 56px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  background: none;
+  cursor: pointer;
+}
+.color-pick__input:disabled { cursor: not-allowed; opacity: 0.5; }
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.swatch-btn {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+.swatch-btn.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
+.swatch-btn:disabled { cursor: not-allowed; opacity: 0.4; }
+
 .segmented {
   display: flex;
+  flex-wrap: wrap; /* many options wrap onto more rows */
   padding: 3px;
   gap: 3px;
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.05);
 }
 .segmented button {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 38px;
+  padding: 0 12px;
   border: 0;
   border-radius: 9px;
   background: transparent;

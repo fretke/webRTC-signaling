@@ -1,10 +1,11 @@
-// Simulated controllers for developing the UI without hardware: a curtain (actuator) and a
-// weather station (sensors). They speak the real device protocol to a running hub.
+// Simulated controllers for developing the UI without hardware: a curtain (actuator), a
+// weather station (sensors) and an LED strip (color). They speak the real device protocol to a running hub.
 //
 //   npm run build:server && npm run fake-devices          (hub on ws://127.0.0.1:3000)
 //   HUB_URL=ws://fretkedev.local:3000/ws/device npm run fake-devices
 //   HUB_DEVICE_TOKENS_FILE=/etc/device-hub/devices.json npm run fake-devices   (hub with tokens;
-//   or HUB_TOKEN=... for a shared token). The ids are curtain-livingroom and weather-balcony.
+//   or HUB_TOKEN=... for a shared token). The ids are curtain-livingroom, weather-balcony
+// and leds-desk.
 //
 // They disappear from the dashboard (shown as offline) when this process stops, and are
 // forgotten when the hub restarts.
@@ -62,5 +63,17 @@ const w = device({ id: 'weather-balcony', name: 'Balcony weather', model: 'fretk
     { id: 'battery', type: 'range', label: 'Battery', min: 0, max: 100, unit: '%', writable: false },
     { id: 'rain', type: 'sensor', label: 'Raining', value_type: 'bool' },
   ] }, { temperature: 4.2, humidity: 81, battery: 76, rain: false }, () => {});
+device({ id: 'leds-desk', name: 'Desk LEDs', model: 'fretke.leds', hardware: 'Wemos D1 mini (simulated)', fw: '0.1.0',
+  capabilities: [
+    { id: 'power', type: 'toggle', label: 'Power' },
+    { id: 'color', type: 'color', label: 'Color' },
+    { id: 'brightness', type: 'range', label: 'Brightness', min: 0, max: 100, step: 1, unit: '%' },
+    { id: 'effect', type: 'enum', label: 'Effect', options: [{ value: 'solid', label: 'Solid' }, { value: 'breathe', label: 'Breathe' }, { value: 'rainbow', label: 'Rainbow' }] },
+  ] }, { power: true, color: '#ff7f00', brightness: 60, effect: 'solid' },
+  (m, d) => {
+    const ok = m.cap === 'color' ? /^#[0-9a-f]{6}$/i.test(String(m.value)) : true;
+    if (ok) d.sendState({ [m.cap]: m.cap === 'color' ? String(m.value).toLowerCase() : m.value as boolean | number | string });
+    d.ack(ok, ok ? undefined : { code: 'invalid_value' });
+  });
 setInterval(() => w.sendState({ temperature: Math.round((4 + Math.random()) * 10) / 10 }), 3000);
-console.log(`Simulated curtain-livingroom and weather-balcony connected to ${HUB_URL}`);
+console.log(`Simulated curtain-livingroom, weather-balcony and leds-desk connected to ${HUB_URL}`);

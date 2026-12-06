@@ -58,6 +58,12 @@ export interface Vector2Capability extends CapabilityBase {
     rate_ms?: number;
 }
 
+export interface ColorCapability extends CapabilityBase {
+    type: "color";
+    /** Value is "#rrggbb" (sRGB, hex). Devices report it lowercase. */
+    writable?: boolean;
+}
+
 export type SensorValueType = "number" | "bool" | "string";
 
 export interface SensorCapability extends CapabilityBase {
@@ -85,6 +91,7 @@ export type Capability =
     | ToggleCapability
     | RangeCapability
     | EnumCapability
+    | ColorCapability
     | Vector2Capability
     | SensorCapability
     | VideoCapability;

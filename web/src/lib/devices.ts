@@ -10,7 +10,7 @@ export interface DeviceKind {
   icon: KindIcon
 }
 
-const KNOWN_TYPES = new Set(['action', 'toggle', 'range', 'enum', 'vector2', 'sensor', 'video'])
+const KNOWN_TYPES = new Set(['action', 'toggle', 'range', 'enum', 'color', 'vector2', 'sensor', 'video'])
 
 /** Unknown capability types are allowed by the protocol; the UI shows a placeholder for them. */
 export const isKnownCapability = (c: { type: string }) => KNOWN_TYPES.has(c.type)
@@ -23,6 +23,7 @@ export function isWritable(c: Capability): boolean {
     case 'toggle':
     case 'range':
     case 'enum':
+    case 'color':
       return c.writable !== false
     default:
       return false
@@ -70,6 +71,8 @@ export function formatValue(c: Capability, value: StateValue | undefined): strin
       return value === true ? 'On' : value === false ? 'Off' : String(value)
     case 'enum':
       return c.options.find((o) => o.value === value)?.label ?? String(value)
+    case 'color':
+      return String(value).toLowerCase()
     case 'vector2':
       return typeof value === 'object' ? `x ${value.x.toFixed(2)}, y ${value.y.toFixed(2)}` : String(value)
     default:

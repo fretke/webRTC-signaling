@@ -13,7 +13,7 @@ hub and declare what they can do. A web dashboard lists every controller and con
 | **fretke/webRTC-signaling** (this) | The hub (Node + TypeScript) and the web UI (React) | Pi 5 `fretkedev`, port 3000 |
 | **fretke/robot** (private) | Camera on a pan servo for now (`camera_pan`), a rover later: C++17, WebRTC video; drive is coded but not advertised until motors exist | Same Pi 5 |
 | **hub-device** (local `../hub-device`) | Shared ESP8266/ESP32 library implementing the device side of this protocol | Linked into each board's firmware |
-| ESP8266/ESP32 device projects, e.g. `../wemos d1mini` | Boards built on hub-device (the D1 mini: fake temperature, 0–360° servo) | Boards on the same LAN |
+| ESP8266/ESP32 device projects, e.g. `../wemos d1mini`, `../led-strip` | Boards built on hub-device (the D1 mini: fake temperature, 0–360° servo; led-strip: 28 WS2812B LEDs with color and effects) | Boards on the same LAN |
 
 Devices **describe** themselves (a JSON descriptor of typed capabilities); they never ship UI.
 The dashboard renders generic controls per capability type, or a custom view per device `model`.
@@ -44,6 +44,7 @@ per **text** frame, at most **16 KiB** per frame.
      `hardware` (e.g. `"ESP32-S3 DevKitC"`; shown on the dashboard card), `fw`, `capabilities[]`.
    - Ids (device and capability) match `[a-z0-9][a-z0-9_-]{0,31}`.
    - Capability types: `action`, `toggle`, `range` (min/max/step/unit), `enum` (options),
+     `color` (value `"#rrggbb"`),
      `vector2` (deadman_ms, rate_ms), `sensor` (value_type number|bool|string, unit, precision),
      `video`. Optional `label`, `group`, `writable`, `timeout_ms`.
 2. Wait for `welcome`, then send the **full** state: `{"type":"state","seq":1,"full":true,"values":{…}}`.
@@ -70,7 +71,7 @@ and the device must not reconnect until reflashed. The robot's token is `HUB_TOK
 For Arduino-framework boards (ESP8266/ESP32), use the **hub-device** library (`../hub-device`) instead of reimplementing the rules below; update it whenever the protocol changes.
 
 Try a device without hardware: `tools/fake-devices.ts` is a complete, minimal device
-implementation (a curtain and a weather station) in about 60 lines.
+implementation (a curtain, a weather station and an LED strip) in about 70 lines.
 
 ## Layout
 
@@ -82,7 +83,7 @@ src/hub/Hub.ts          registry, state cache + seq rules, command routing + ack
 src/hub/validate.ts     descriptor and command validation
 src/hub/server.ts       express (UI + GET /api/devices) and WebSocket routing (/ws/device, /ws/client; other paths get a 404)
 src/hub/auth.ts         device tokens: HUB_DEVICE_TOKEN or HUB_DEVICE_TOKENS_FILE
-test/hub.test.ts        17 end-to-end tests over real sockets (node:test)
+test/hub.test.ts        19 end-to-end tests over real sockets (node:test)
 tools/fake-devices.ts   simulated devices for UI work
 web/                    Vite + React 19 + TS UI, plain CSS (no UI library)
   src/lib/hub.ts          HubClient: the one shared connection and store (devices, state, events, commands, streams)

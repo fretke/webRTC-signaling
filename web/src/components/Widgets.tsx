@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type {
   ActionCapability,
   Capability,
+  ColorCapability,
   EnumCapability,
   RangeCapability,
   SensorCapability,
@@ -43,6 +44,9 @@ export function CapabilityWidget({ deviceId, cap, value, online }: WidgetProps<C
         break
       case 'enum':
         body = <EnumWidget cap={cap} {...props} />
+        break
+      case 'color':
+        body = <ColorWidget cap={cap} {...props} />
         break
       case 'vector2':
         body = <Vector2Widget cap={cap} {...props} />
@@ -184,6 +188,76 @@ function EnumWidget({ deviceId, cap, value, online }: WidgetProps<EnumCapability
           >
             {o.label ?? o.value}
           </button>
+        ))}
+      </div>
+      <CommandError error={error} />
+    </>
+  )
+}
+
+const COLOR_PRESETS = ['#ffffff', '#ffb46b', '#ff0000', '#ff7f00', '#ffff00', '#00ff00', '#00ffff', '#0000ff', '#8000ff', '#ff00aa']
+const HEX = /^#[0-9a-f]{6}$/i
+
+/** Native color picker plus preset swatches; dragging in the picker commits once it settles. */
+function ColorWidget({ deviceId, cap, value, online }: WidgetProps<ColorCapability>) {
+  const { send, pendingValue, busy, error } = useCapabilityCommand(deviceId, cap.id)
+  const [drag, setDrag] = useState<string | null>(null)
+  const commitTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => clearTimeout(commitTimer.current), [])
+
+  const known = typeof pendingValue === 'string' ? pendingValue : typeof value === 'string' ? value : null
+  const current = (drag ?? known)?.toLowerCase() ?? null
+
+  if (cap.writable === false) {
+    return (
+      <div className="color-pick">
+        <span className="swatch swatch--big" style={{ background: current ?? 'transparent' }} />
+        <span className="num">{current ?? 'â€”'}</span>
+      </div>
+    )
+  }
+
+  const onInput = (hex: string) => {
+    setDrag(hex)
+    clearTimeout(commitTimer.current)
+    commitTimer.current = window.setTimeout(() => {
+      setDrag(null)
+      void send(hex)
+    }, 250)
+  }
+  const pick = (hex: string) => {
+    clearTimeout(commitTimer.current)
+    setDrag(null)
+    void send(hex)
+  }
+
+  return (
+    <>
+      <div className="color-pick">
+        <input
+          type="color"
+          className="color-pick__input"
+          aria-label={capLabel(cap)}
+          value={current && HEX.test(current) ? current : '#000000'}
+          disabled={!online}
+          onChange={(e) => onInput(e.target.value)}
+        />
+        <span className="num">
+          {current ?? 'â€”'}
+          {busy && <span className="dim"> Â· sending</span>}
+        </span>
+      </div>
+      <div className="swatches" role="group" aria-label={`${capLabel(cap)} presets`}>
+        {COLOR_PRESETS.map((hex) => (
+          <button
+            key={hex}
+            className={`swatch-btn ${current === hex ? 'on' : ''}`}
+            style={{ background: hex }}
+            title={hex}
+            aria-label={hex}
+            disabled={!online}
+            onClick={() => pick(hex)}
+          />
         ))}
       </div>
       <CommandError error={error} />
