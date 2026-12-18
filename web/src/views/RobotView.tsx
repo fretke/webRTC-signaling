@@ -9,6 +9,7 @@ import { useFullscreen } from '../hooks/useFullscreen'
 import { useIdle } from '../hooks/useIdle'
 import { useDrive } from '../hooks/useDrive'
 import { usePan } from '../hooks/usePan'
+import { useVideoQuality } from '../hooks/useVideoQuality'
 import { useToasts } from '../hooks/useToasts'
 import { useLastFrame } from '../hooks/useLastFrame'
 import { StatusPill } from '../components/StatusPill'
@@ -16,6 +17,7 @@ import { StatsPanel } from '../components/StatsPanel'
 import { Hud } from '../components/Hud'
 import { Joystick } from '../components/Joystick'
 import { Toasts } from '../components/Toasts'
+import { QualityMenu } from '../components/QualityMenu'
 import { STATUS_TEXT, toneOf } from '../lib/status'
 import {
   BackIcon,
@@ -74,6 +76,7 @@ export function RobotView({ view }: { view: DeviceView }) {
   const canDrive = view.device.capabilities.some((c) => c.id === 'drive' && c.type === 'vector2')
   const drive = useDrive(conn, controlReady && canDrive, onStop, canDrive)
   const pan = usePan(view, conn, controlReady)
+  const quality = useVideoQuality(view)
 
   // --- video element wiring ---
   useEffect(() => {
@@ -144,6 +147,10 @@ export function RobotView({ view }: { view: DeviceView }) {
     if (drive.gamepad) push('Gamepad connected', 'info')
   }, [drive.gamepad, push])
 
+  useEffect(() => {
+    if (quality.error) push(`Quality not changed: ${quality.error}`, 'bad')
+  }, [quality.error, push])
+
   const tone = toneOf(status)
   const moving = drive.command.x !== 0 || drive.command.y !== 0
 
@@ -159,6 +166,15 @@ export function RobotView({ view }: { view: DeviceView }) {
         </div>
         <StatusPill status={status} quality={stats.quality} stalled={stalled} />
         <div className="topbar__actions">
+          {quality.available && (
+            <QualityMenu
+              options={quality.options}
+              value={quality.value}
+              switching={quality.switching}
+              disabled={!view.online}
+              onSelect={quality.setQuality}
+            />
+          )}
           <button
             className={`icon-btn ${showDetails ? 'icon-btn--on' : ''}`}
             onClick={() => setShowDetails((s) => !s)}
@@ -200,9 +216,13 @@ export function RobotView({ view }: { view: DeviceView }) {
                   <RobotIcon />
                 </div>
               )}
-              <p className="overlay__title">{stalled ? 'Video stalled' : STATUS_TEXT[status]}</p>
+              <p className="overlay__title">
+                {stalled ? (quality.switching ? 'Switching quality' : 'Video stalled') : STATUS_TEXT[status]}
+              </p>
               <p className="overlay__hint">
-                {stalled
+                {stalled && quality.switching
+                  ? 'The camera is restarting with the new settings…'
+                  : stalled
                   ? 'No frames are arriving. Restarting the video automatically…'
                   : status === 'offline'
                     ? 'Waiting for the robot to come online. This page will connect automatically.'

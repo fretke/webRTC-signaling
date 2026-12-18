@@ -95,7 +95,11 @@ web/                    Vite + React 19 + TS UI, plain CSS (no UI library)
 RobotView (custom view for `fretke.rover`) shows only what the device declares: joystick, STOP and
 speed (and WASD/Space/gamepad input) only with a `drive` vector2; a camera pan slider only with a
 writable `camera_pan` range (`hooks/usePan.ts`): values go over the stream's control channel (hub fallback),
-throttled to 80 ms while dragging; keys Q/E pan ±10°, R re-centers.
+throttled to 80 ms while dragging; keys Q/E pan ±10°, R re-centers. With a writable
+`video_quality` enum, a top-bar menu (`components/QualityMenu.tsx`, `hooks/useVideoQuality.ts`)
+sends it through the hub (acked); the robot restarts its encoder, so the hook reports `switching`
+for 3 s after the state changes and the stall overlay then says "Switching quality". The choice
+applies to every viewer (one encoder).
 
 Routes: `#/` is the dashboard; `#/device/<id>` is one device full screen. Custom views are
 registered by `model` in `web/src/views/DeviceScreen.tsx`.
