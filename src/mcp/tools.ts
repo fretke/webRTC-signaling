@@ -60,11 +60,19 @@ function deviceBlock(v: DeviceView): string {
     return [deviceSummary(v), ...v.device.capabilities.map((c) => capLine(c, v.state))].join("\n");
 }
 
-/** Finds a device by id, or by name (case-insensitive) since models sometimes use the name. */
-function findDevice(link: HubLink, idOrName: string): DeviceView | undefined {
+/**
+ * The devices the AI may see: all of them except the excluded ids (HUB_MCP_EXCLUDE), which are
+ * treated as if they did not exist, e.g. a gate opener that only people should operate.
+ */
+function visibleDevices(link: HubLink, excluded: ReadonlySet<string>): DeviceView[] {
+    return link.devices().filter((v) => !excluded.has(v.device.id));
+}
+
+/** Finds a visible device by id, or by name (case-insensitive) since models sometimes use the name. */
+function findDevice(link: HubLink, excluded: ReadonlySet<string>, idOrName: string): DeviceView | undefined {
     const key = idOrName.trim();
-    return link.device(key)
-        ?? link.devices().find((v) => v.device.name.toLowerCase() === key.toLowerCase());
+    return visibleDevices(link, excluded).find((v) => v.device.id === key)
+        ?? visibleDevices(link, excluded).find((v) => v.device.name.toLowerCase() === key.toLowerCase());
 }
 
 /**
@@ -94,7 +102,7 @@ function coerce(c: Capability, v: unknown): unknown {
 const sameValue = (c: Capability, a: StateValue | undefined, b: unknown) =>
     c.type === "color" && typeof a === "string" && typeof b === "string" ? a.toLowerCase() === b.toLowerCase() : a === b;
 
-export function registerTools(server: McpServer, link: HubLink, logger: Logger): void {
+export function registerTools(server: McpServer, link: HubLink, logger: Logger, excluded: ReadonlySet<string> = new Set()): void {
     server.registerTool("list_devices", {
         title: "List devices",
         description:
@@ -103,7 +111,7 @@ export function registerTools(server: McpServer, link: HubLink, logger: Logger):
         annotations: { readOnlyHint: true },
     }, async () => {
         await link.ready();
-        const views = link.devices();
+        const views = visibleDevices(link, excluded);
         if (views.length === 0) return text("No devices are known to the hub.");
         return text(views.map(deviceBlock).join("\n\n"));
     });
@@ -115,7 +123,7 @@ export function registerTools(server: McpServer, link: HubLink, logger: Logger):
         annotations: { readOnlyHint: true },
     }, async ({ device_id }) => {
         await link.ready();
-        const v = findDevice(link, device_id);
+        const v = findDevice(link, excluded, device_id);
         if (!v) return fail(`No device "${device_id}". Call list_devices for the ids.`);
         const lines = [deviceBlock(v)];
         if (v.device.fw) lines.push(`firmware: ${v.device.fw}`);
@@ -140,7 +148,7 @@ export function registerTools(server: McpServer, link: HubLink, logger: Logger):
         annotations: { destructiveHint: false, idempotentHint: true },
     }, async ({ device_id, capability, value }) => {
         await link.ready();
-        const v = findDevice(link, device_id);
+        const v = findDevice(link, excluded, device_id);
         if (!v) return fail(`No device "${device_id}". Call list_devices for the ids.`);
         const id = v.device.id;
         const cap = v.device.capabilities.find((c) => c.id === capability.trim());

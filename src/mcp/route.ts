@@ -20,7 +20,8 @@ function authorized(header: string | undefined, expected: Buffer): boolean {
 const rpcError = (res: express.Response, status: number, message: string) =>
     res.status(status).json({ jsonrpc: "2.0", error: { code: -32000, message }, id: null });
 
-export function mcpRouter(token: string, link: HubLink, logger: Logger): express.Router {
+export function mcpRouter(token: string, link: HubLink, logger: Logger, exclude: string[] = []): express.Router {
+    const excluded = new Set(exclude.map((id) => id.trim()).filter(Boolean));
     const expected = sha256(token);
     const router = express.Router();
 
@@ -33,7 +34,7 @@ export function mcpRouter(token: string, link: HubLink, logger: Logger): express
 
     router.post("/", express.json({ limit: "64kb" }), async (req, res) => {
         const server = new McpServer({ name: "device-hub", version: "1.0.0" });
-        registerTools(server, link, logger);
+        registerTools(server, link, logger, excluded);
         const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
         res.on("close", () => {
             void transport.close();

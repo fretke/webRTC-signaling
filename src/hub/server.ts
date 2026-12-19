@@ -20,6 +20,8 @@ export interface HubServerOptions extends HubOptions {
     allowedOrigins?: string[];
     /** Bearer token for the /mcp endpoint (AI tools). Without it, /mcp is off (404). */
     mcpToken?: string;
+    /** Device ids hidden from the /mcp tools (AI can neither see nor control them). */
+    mcpExclude?: string[];
 }
 
 export interface HubServer {
@@ -51,7 +53,7 @@ export function createHubServer(opts: HubServerOptions = {}): HubServer {
     let mcpLink: HubLink | null = null;
     if (opts.mcpToken) {
         mcpLink = new HubLink(() => `ws://127.0.0.1:${(server.address() as AddressInfo).port}/ws/client`);
-        app.use("/mcp", mcpRouter(opts.mcpToken, mcpLink, opts.logger ?? console));
+        app.use("/mcp", mcpRouter(opts.mcpToken, mcpLink, opts.logger ?? console, opts.mcpExclude));
     }
 
     // Serve the viewer UI: the Vite build of ./web (run `npm run build` first).

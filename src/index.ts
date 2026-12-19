@@ -7,6 +7,8 @@ const { server, close } = createHubServer({
     allowedOrigins: (process.env.HUB_ALLOWED_ORIGINS ?? "").split(",").filter(Boolean),
     // Enables the /mcp endpoint for AI tools; unset means /mcp is off.
     mcpToken: process.env.HUB_MCP_TOKEN?.trim() || undefined,
+    // Comma-separated device ids the AI tools must not see or control, e.g. "gate".
+    mcpExclude: (process.env.HUB_MCP_EXCLUDE ?? "").split(",").map((s) => s.trim()).filter(Boolean),
 });
 
 const PORT = Number(process.env.PORT ?? 3000);

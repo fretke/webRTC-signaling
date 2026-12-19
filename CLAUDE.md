@@ -13,7 +13,7 @@ hub and declare what they can do. A web dashboard lists every controller and con
 | **fretke/webRTC-signaling** (this) | The hub (Node + TypeScript) and the web UI (React) | Pi 5 `fretkedev`, port 3000 |
 | **fretke/robot** (private) | Camera on a pan servo for now (`camera_pan`), a rover later: C++17, WebRTC video; drive is coded but not advertised until motors exist | Same Pi 5 |
 | **hub-device** (local `../hub-device`) | Shared ESP8266/ESP32 library implementing the device side of this protocol | Linked into each board's firmware |
-| ESP8266/ESP32 device projects, e.g. `../wemos d1mini`, `../led-strip` | Boards built on hub-device (the D1 mini: fake temperature, 0–360° servo; led-strip: 29 WS2812B LEDs with color and effects) | Boards on the same LAN |
+| ESP8266/ESP32 device projects, e.g. `../wemos d1mini`, `../led-strip`, `../gate` | Boards built on hub-device (the D1 mini: fake temperature, 0–360° servo; led-strip: 29 WS2812B LEDs with color and effects; gate: one relay pulsing the Nice gate's SbS input) | Boards on the same LAN |
 
 Devices **describe** themselves (a JSON descriptor of typed capabilities); they never ship UI.
 The dashboard renders generic controls per capability type, or a custom view per device `model`.
@@ -141,6 +141,9 @@ a missing or wrong one gets 401. Over Tailscale it is `https://<pi>.<tailnet>.ts
   to 2 s for the state to show the value). `vector2` and `video` are not exposed. Inputs from small
   models are coerced where obvious ("50" → 50, "on" → true, "Warm" → warm, "ff0000" → #ff0000), and
   devices can be named by id or name.
+- `HUB_MCP_EXCLUDE` (comma-separated device ids, in `/etc/default/device-hub`) hides devices from
+  the tools entirely: not listed, and `get_device` / `set_capability` answer "No device". Used for
+  `gate` (the gate opener: people only). The dashboard and `/api/devices` still show them.
 - `HubLink` is an ordinary `/ws/client` client over loopback, opened lazily on the first request
   and reopened after a drop. Hub.ts knows nothing about MCP; AI commands carry their own `from`
   and are logged as `[mcp] device.cap = value → ok`.

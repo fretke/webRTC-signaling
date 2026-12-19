@@ -175,6 +175,26 @@ test("set_capability errors: bad value, unknown ids, read-only, vector2, device 
     await link.close();
 });
 
+test("excluded devices are invisible and uncontrollable through MCP", async () => {
+    await ctx.close();
+    await start({ mcpExclude: ["lamp"] });
+    await connectLamp();
+    const client = await mcp();
+    assert.equal((await call(client, "list_devices")).text, "No devices are known to the hub.");
+    for (const device_id of ["lamp", "Desk lamp"]) {
+        const got = await call(client, "get_device", { device_id });
+        assert.equal(got.isError, true);
+        assert.match(got.text, /No device/);
+        const set = await call(client, "set_capability", { device_id, capability: "blink" });
+        assert.equal(set.isError, true);
+        assert.match(set.text, /No device/);
+    }
+    // People still see it on the dashboard API.
+    const res = await fetch(`http://${ctx.base}/api/devices`);
+    assert.match(await res.text(), /"lamp"/);
+    await client.close();
+});
+
 test("a missing or wrong token gets 401", async () => {
     for (const token of [null, "wrong"]) {
         const res = await fetch(`http://${ctx.base}/mcp`, {
