@@ -83,7 +83,9 @@ src/hub/Hub.ts          registry, state cache + seq rules, command routing + ack
 src/hub/validate.ts     descriptor and command validation
 src/hub/server.ts       express (UI + GET /api/devices) and WebSocket routing (/ws/device, /ws/client; other paths get a 404)
 src/hub/auth.ts         device tokens: HUB_DEVICE_TOKEN or HUB_DEVICE_TOKENS_FILE
+src/mcp/                /mcp endpoint for AI tools: route.ts (HTTP + token), tools.ts, HubLink.ts (loopback /ws/client)
 test/hub.test.ts        19 end-to-end tests over real sockets (node:test)
+test/mcp.test.ts        8 end-to-end tests of /mcp with the MCP SDK's client
 tools/fake-devices.ts   simulated devices for UI work
 web/                    Vite + React 19 + TS UI, plain CSS (no UI library)
   src/lib/hub.ts          HubClient: the one shared connection and store (devices, state, events, commands, streams)
@@ -125,6 +127,31 @@ Remote access is **Tailscale only** (private, just the owner's devices): `tailsc
 Devices stay on the LAN with plain `ws://` and tokens. `/ws/client` refuses browser upgrades whose
 `Origin` is not the hub itself (Host or X-Forwarded-Host) or listed in `HUB_ALLOWED_ORIGINS`
 (set in `/etc/default/device-hub`); a new dashboard origin needs an entry there.
+
+## AI control (MCP)
+
+`/mcp` on the hub's own port (3000) is an MCP server (Streamable HTTP, stateless) so AI apps can
+read and control devices. It is **on only when `HUB_MCP_TOKEN` is set** (in
+`/etc/default/device-hub`); otherwise `/mcp` is a 404. Clients send `Authorization: Bearer <token>`;
+a missing or wrong one gets 401. Over Tailscale it is `https://<pi>.<tailnet>.ts.net/mcp`, since
+`tailscale serve` already proxies the whole port.
+
+- Tools (generic over capability types, `src/mcp/tools.ts`): `list_devices`, `get_device`
+  (+ events seen since the hub started), `set_capability` (validates, waits for the ack, then up
+  to 2 s for the state to show the value). `vector2` and `video` are not exposed. Inputs from small
+  models are coerced where obvious ("50" → 50, "on" → true, "Warm" → warm, "ff0000" → #ff0000), and
+  devices can be named by id or name.
+- `HubLink` is an ordinary `/ws/client` client over loopback, opened lazily on the first request
+  and reopened after a drop. Hub.ts knows nothing about MCP; AI commands carry their own `from`
+  and are logged as `[mcp] device.cap = value → ok`.
+- Where data goes: the hub sends nothing out. The AI app sends tool results (device names, state)
+  to wherever its model runs: a local model (LM Studio, Ollama-based clients) keeps it on the
+  LAN/tailnet; a cloud model (e.g. Claude) receives it.
+- Client config, e.g. LM Studio `mcp.json`:
+  `{"mcpServers":{"device-hub":{"url":"https://<pi>.<tailnet>.ts.net/mcp","headers":{"Authorization":"Bearer <token>"}}}}`
+- Try it without hardware: run a hub with `PORT=3100 HUB_MCP_TOKEN=x node dist/src/index.js` and
+  `HUB_URL=ws://127.0.0.1:3100/ws/device npm run fake-devices`, then point a client at
+  `http://127.0.0.1:3100/mcp` (e.g. `npx @modelcontextprotocol/inspector`).
 
 ## Conventions and gotchas
 

@@ -2,7 +2,10 @@ import express from "express";
 import http from "http";
 import path from "path";
 import { WebSocketServer, type WebSocket } from "ws";
+import type { AddressInfo } from "net";
 import { Hub, type HubOptions } from "./Hub";
+import { HubLink } from "../mcp/HubLink";
+import { mcpRouter } from "../mcp/route";
 
 const MAX_FRAME = 16 * 1024; // docs/PROTOCOL.md §2
 
@@ -15,6 +18,8 @@ export interface HubServerOptions extends HubOptions {
      * The page's own origin (Host or X-Forwarded-Host) is always allowed.
      */
     allowedOrigins?: string[];
+    /** Bearer token for the /mcp endpoint (AI tools). Without it, /mcp is off (404). */
+    mcpToken?: string;
 }
 
 export interface HubServer {
@@ -25,7 +30,8 @@ export interface HubServer {
 }
 
 /**
- * Builds the HTTP server: the viewer UI, a small JSON API, and two WebSocket endpoints:
+ * Builds the HTTP server: the viewer UI, a small JSON API, the /mcp endpoint for AI tools (only
+ * with a token), and two WebSocket endpoints:
  *   /ws/device  hub protocol for devices
  *   /ws/client  hub protocol for clients
  * WebSocket upgrades on any other path get a 404, and /ws/client upgrades from another site's
@@ -40,6 +46,13 @@ export function createHubServer(opts: HubServerOptions = {}): HubServer {
     app.get("/api/devices", (_req, res) => {
         res.json(hub.devicesSnapshot());
     });
+
+    // AI tools over MCP. The endpoint talks to the hub as an ordinary client over loopback.
+    let mcpLink: HubLink | null = null;
+    if (opts.mcpToken) {
+        mcpLink = new HubLink(() => `ws://127.0.0.1:${(server.address() as AddressInfo).port}/ws/client`);
+        app.use("/mcp", mcpRouter(opts.mcpToken, mcpLink, opts.logger ?? console));
+    }
 
     // Serve the viewer UI: the Vite build of ./web (run `npm run build` first).
     app.use(express.static(path.join(REPO_ROOT, "web", "dist"), {
@@ -79,6 +92,7 @@ export function createHubServer(opts: HubServerOptions = {}): HubServer {
     });
 
     const close = () => new Promise<void>((resolve) => {
+        mcpLink?.close();
         hub.close();
         for (const wss of [deviceWss, clientWss]) {
             for (const ws of wss.clients) ws.terminate();

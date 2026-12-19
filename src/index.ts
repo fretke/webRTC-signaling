@@ -5,11 +5,13 @@ const { server, close } = createHubServer({
     authorize: loadAuthorizer(process.env),
     // Comma-separated extra origins for the client WebSocket; the hub's own origin is always allowed.
     allowedOrigins: (process.env.HUB_ALLOWED_ORIGINS ?? "").split(",").filter(Boolean),
+    // Enables the /mcp endpoint for AI tools; unset means /mcp is off.
+    mcpToken: process.env.HUB_MCP_TOKEN?.trim() || undefined,
 });
 
 const PORT = Number(process.env.PORT ?? 3000);
 server.listen(PORT, () => {
-    console.log(`Hub listening on http://localhost:${PORT} (devices: /ws/device, clients: /ws/client)`);
+    console.log(`Hub listening on http://localhost:${PORT} (devices: /ws/device, clients: /ws/client${process.env.HUB_MCP_TOKEN?.trim() ? ", AI tools: /mcp" : ""})`);
 });
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
